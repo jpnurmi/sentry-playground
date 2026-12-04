@@ -303,9 +303,9 @@ void InitPane::setupControls()
     ui.minidumpModeBox->addItem("Stack only", SENTRY_MINIDUMP_MODE_STACK_ONLY);
     ui.minidumpModeBox->addItem("Smart", SENTRY_MINIDUMP_MODE_SMART);
     ui.minidumpModeBox->addItem("Full", SENTRY_MINIDUMP_MODE_FULL);
-    ui.appHangThreadStackwalkModeBox->addItem("Hung thread", SENTRY_THREAD_STACKWALK_MODE_HUNG_ONLY);
+    ui.appHangThreadStackwalkModeBox->addItem("Hung thread", SENTRY_THREAD_STACKWALK_MODE_SINGLE);
     ui.appHangThreadStackwalkModeBox->addItem("All threads", SENTRY_THREAD_STACKWALK_MODE_ALL);
-    ui.threadStackwalkModeBox->addItem("Crashed thread", SENTRY_THREAD_STACKWALK_MODE_CRASHED_ONLY);
+    ui.threadStackwalkModeBox->addItem("Crashed thread", SENTRY_THREAD_STACKWALK_MODE_SINGLE);
     ui.threadStackwalkModeBox->addItem("All threads", SENTRY_THREAD_STACKWALK_MODE_ALL);
     ui.crashUploadModeBox->addItem("Sync", SENTRY_CRASH_UPLOAD_MODE_SYNC);
     ui.crashUploadModeBox->addItem("Async", SENTRY_CRASH_UPLOAD_MODE_ASYNC);
@@ -569,7 +569,7 @@ void InitPane::populate(const Options& options)
         ui.appHangThreadStackwalkModeBox->findData(options.appHangThreadStackwalkMode);
     ui.appHangThreadStackwalkModeBox->setCurrentIndex(appHangThreadStackwalkModeIndex >= 0
         ? appHangThreadStackwalkModeIndex
-        : ui.appHangThreadStackwalkModeBox->findData(SENTRY_THREAD_STACKWALK_MODE_HUNG_ONLY));
+        : ui.appHangThreadStackwalkModeBox->findData(SENTRY_THREAD_STACKWALK_MODE_SINGLE));
     const int threadStackwalkModeIndex = ui.threadStackwalkModeBox->findData(options.threadStackwalkMode);
     ui.threadStackwalkModeBox->setCurrentIndex(threadStackwalkModeIndex >= 0
         ? threadStackwalkModeIndex

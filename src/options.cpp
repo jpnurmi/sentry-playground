@@ -97,18 +97,18 @@ int normalizeMinidumpMode(int mode)
 int normalizeAppHangThreadStackwalkMode(int mode)
 {
     switch (mode) {
-    case SENTRY_THREAD_STACKWALK_MODE_HUNG_ONLY:
+    case SENTRY_THREAD_STACKWALK_MODE_SINGLE:
     case SENTRY_THREAD_STACKWALK_MODE_ALL:
         return mode;
     default:
-        return SENTRY_THREAD_STACKWALK_MODE_HUNG_ONLY;
+        return SENTRY_THREAD_STACKWALK_MODE_SINGLE;
     }
 }
 
 int normalizeThreadStackwalkMode(int mode)
 {
     switch (mode) {
-    case SENTRY_THREAD_STACKWALK_MODE_CRASHED_ONLY:
+    case SENTRY_THREAD_STACKWALK_MODE_SINGLE:
     case SENTRY_THREAD_STACKWALK_MODE_ALL:
         return mode;
     default:
@@ -133,7 +133,7 @@ Options::Options()
     : debug(resolveDebug())
     , crashReportingMode(SENTRY_CRASH_REPORTING_MODE_NATIVE_WITH_MINIDUMP)
     , minidumpMode(SENTRY_MINIDUMP_MODE_SMART)
-    , appHangThreadStackwalkMode(SENTRY_THREAD_STACKWALK_MODE_HUNG_ONLY)
+    , appHangThreadStackwalkMode(SENTRY_THREAD_STACKWALK_MODE_SINGLE)
     , threadStackwalkMode(SENTRY_THREAD_STACKWALK_MODE_ALL)
     , crashUploadMode(SENTRY_CRASH_UPLOAD_MODE_SYNC)
     , symbolizeStacktraces(defaultSymbolizeStacktraces())
