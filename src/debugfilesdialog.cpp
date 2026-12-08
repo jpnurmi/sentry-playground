@@ -15,6 +15,7 @@
 #include <QtCore/qurl.h>
 #include <QtGui/qfontdatabase.h>
 #include <QtGui/qtextcursor.h>
+#include <QtWidgets/qapplication.h>
 #include <QtWidgets/qboxlayout.h>
 #include <QtWidgets/qlabel.h>
 #include <QtWidgets/qplaintextedit.h>
@@ -510,6 +511,12 @@ void DebugFilesDialog::finishUpload(Section& section, int exitCode)
         rememberUploadedDebugIds(section.historyKey, debugIds);
         section.status = UploadStatus::UpToDate;
         updateUploadStatus();
+        // the dialogs of other windows check the same upload history
+        for (QWidget* window : QApplication::topLevelWidgets()) {
+            auto* dialog = qobject_cast<DebugFilesDialog*>(window);
+            if (dialog && dialog != this)
+                dialog->refreshUploadStatus();
+        }
     } else {
         refreshUploadStatus();
     }
