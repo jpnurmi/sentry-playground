@@ -6,6 +6,7 @@
 #include "style.h"
 
 #include <QtCore/qcoreevent.h>
+#include <QtCore/qsettings.h>
 #include <QtGui/qaction.h>
 #include <QtGui/qevent.h>
 #include <QtGui/qpalette.h>
@@ -31,6 +32,8 @@ static constexpr int kPageRightMargin = 22;
 static constexpr int kPageBottomMargin = 16;
 static constexpr int kPageColumnSpacing = 16;
 static constexpr int kDaemonLogHeight = 160;
+static constexpr auto kGeometrySettingsKey = "window/geometry";
+static constexpr auto kStateSettingsKey = "window/state";
 static QString consentCardStyle(const QPalette& palette, const QColor& color)
 {
     const QColor window = palette.color(QPalette::Window);
@@ -88,6 +91,12 @@ MainWindow::MainWindow(QWidget* parent)
     setupPages();
     setupWheelScrolling();
     setupDaemonLog();
+    // only the main window remembers its size and dock
+    if (!parent) {
+        QSettings settings;
+        restoreGeometry(settings.value(kGeometrySettingsKey).toByteArray());
+        restoreState(settings.value(kStateSettingsKey).toByteArray());
+    }
     ui.backendLabel->setText(Playground::backend());
 
     Playground* playground = Playground::instance();
@@ -323,6 +332,16 @@ void MainWindow::changeEvent(QEvent* event)
         updateConsentVisibility();
     }
     QMainWindow::changeEvent(event);
+}
+
+void MainWindow::closeEvent(QCloseEvent* event)
+{
+    if (!parentWidget()) {
+        QSettings settings;
+        settings.setValue(kGeometrySettingsKey, saveGeometry());
+        settings.setValue(kStateSettingsKey, saveState());
+    }
+    QMainWindow::closeEvent(event);
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event)
