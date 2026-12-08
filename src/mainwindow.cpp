@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "daemonlog.h"
 #include "feedbackdialog.h"
 #include "playground.h"
 #include "tracing.h"
@@ -17,6 +18,7 @@
 #include <QtWidgets/qboxlayout.h>
 #include <QtWidgets/qcombobox.h>
 #include <QtWidgets/qdialog.h>
+#include <QtWidgets/qdockwidget.h>
 #include <QtWidgets/qlabel.h>
 #include <QtWidgets/qlineedit.h>
 #include <QtWidgets/qpushbutton.h>
@@ -28,6 +30,7 @@ static constexpr int kPageTopMargin = 22;
 static constexpr int kPageRightMargin = 22;
 static constexpr int kPageBottomMargin = 16;
 static constexpr int kPageColumnSpacing = 16;
+static constexpr int kDaemonLogHeight = 160;
 static QString consentCardStyle(const QPalette& palette, const QColor& color)
 {
     const QColor window = palette.color(QPalette::Window);
@@ -84,6 +87,7 @@ MainWindow::MainWindow(QWidget* parent)
     ui.contentLayout->setSpacing(kPageColumnSpacing);
     setupPages();
     setupWheelScrolling();
+    setupDaemonLog();
     ui.backendLabel->setText(Playground::backend());
 
     Playground* playground = Playground::instance();
@@ -188,6 +192,22 @@ void MainWindow::setupWheelScrolling()
         if (QLineEdit* edit = comboBox->lineEdit())
             edit->setFocusPolicy(Qt::StrongFocus);
     }
+}
+
+void MainWindow::setupDaemonLog()
+{
+    const QString name = Playground::daemonLogName();
+    if (name.isEmpty())
+        return;
+
+    auto* dock = new QDockWidget(name, this);
+    dock->setObjectName("daemonLogDock");
+    dock->setWidget(new DaemonLog(dock));
+    addDockWidget(Qt::BottomDockWidgetArea, dock);
+    ui.menuView->addAction(dock->toggleViewAction());
+    // grow the window instead of squeezing the pages
+    resize(width(), height() + kDaemonLogHeight);
+    resizeDocks({ dock }, { kDaemonLogHeight }, Qt::Vertical);
 }
 
 void MainWindow::showInitPage()

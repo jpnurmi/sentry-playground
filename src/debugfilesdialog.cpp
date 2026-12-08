@@ -208,7 +208,9 @@ DebugFilesDialog::DebugFilesDialog(QWidget* parent)
         section.output->setLineWrapMode(QPlainTextEdit::NoWrap);
         section.output->setMaximumBlockCount(2000);
         section.output->setPlaceholderText("sentry output");
-        section.output->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        QFont font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+        font.setPointSizeF(font.pointSizeF() - 1);
+        section.output->setFont(font);
         section.output->setStyleSheet(
             "QPlainTextEdit {"
             " background: #111318;"

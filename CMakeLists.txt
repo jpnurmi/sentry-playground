@@ -23,6 +23,8 @@ qt_add_executable(sentry-playground
     src/crashpane.h
     src/crashpane.cpp
     src/crashpane.ui
+    src/daemonlog.h
+    src/daemonlog.cpp
     src/debugfilesdialog.h
     src/debugfilesdialog.cpp
     src/eventcard.h

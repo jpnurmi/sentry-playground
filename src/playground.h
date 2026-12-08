@@ -38,10 +38,12 @@ public:
 
     static Playground* instance();
     static QString backend();
+    static QString daemonLogName();
 
     bool isInitialized() const;
     bool wasInitialized() const;
     Options options() const;
+    QString daemonLogPath() const;
 
     bool worker() const;
     void setWorker(bool worker);
@@ -86,6 +88,7 @@ signals:
     void optionsChanged(const Options& options);
     void eventCaptured(const QString& eventId);
     void crashedLastRun(const QString& eventId);
+    void lastRunDaemonLog(const QString& path, const QString& log);
 
 public slots:
     void captureMessage(int level, const QString& message);
@@ -117,6 +120,7 @@ private:
     bool m_initialized = false;
     bool m_wasInitialized = false;
     Options m_options;
+    QString m_daemonLogPath;
     Qt::CheckState m_consent = Qt::PartiallyChecked;
     QMap<QString, sentry_uuid_t> m_attachments;
     QVariantMap m_tags;

@@ -2,6 +2,8 @@
 #include "tracing.h"
 
 #include <QtCore/qdebug.h>
+#include <QtCore/qdir.h>
+#include <QtCore/qfile.h>
 #include <QtCore/qsettings.h>
 
 #include <cmath>
@@ -48,6 +50,11 @@ QString eventIdString(const sentry_uuid_t& uuid)
     sentry_uuid_as_string(&uuid, buf);
     // Sentry refers to events by their dashless IDs
     return QString::fromLatin1(buf).remove('-');
+}
+
+QStringList runDirectories(const QDir& database)
+{
+    return database.entryList({ QStringLiteral("*.run") }, QDir::Dirs | QDir::NoDotAndDotDot);
 }
 
 } // namespace
@@ -113,7 +120,27 @@ void Playground::open(const Options& options)
         }
         return metric;
     }, nullptr);
+
+    // the daemon logs into the run directory that init creates, and init
+    // removes the run directories of the previous runs that it recovers
+    const QDir database(options.databasePath.isEmpty() ? QStringLiteral(".sentry-native") : options.databasePath);
+    const QString logName = daemonLogName();
+    QMap<QString, QString> lastRunLogs;
+    if (!logName.isEmpty()) {
+        for (const QString& run : runDirectories(database)) {
+            QFile file(database.absoluteFilePath(run + '/' + logName));
+            lastRunLogs.insert(run, file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString());
+        }
+    }
     sentry_init(opt);
+    if (!logName.isEmpty()) {
+        for (const QString& run : runDirectories(database)) {
+            if (!lastRunLogs.contains(run))
+                playground->m_daemonLogPath = database.absoluteFilePath(run + '/' + logName);
+            // still in use by another process
+            lastRunLogs.remove(run);
+        }
+    }
 
     playground->m_initialized = true;
     playground->m_wasInitialized = true;
@@ -132,6 +159,10 @@ void Playground::open(const Options& options)
     emit playground->releaseChanged(playground->m_release);
     emit playground->environmentChanged(playground->m_environment);
     emit playground->offlineChanged(playground->offline());
+    for (auto it = lastRunLogs.cbegin(); it != lastRunLogs.cend(); ++it) {
+        if (!it.value().isEmpty())
+            emit playground->lastRunDaemonLog(database.absoluteFilePath(it.key() + '/' + logName), it.value());
+    }
     emit playground->initializedChanged(true);
     if (!playground->m_crashEventId.isEmpty())
         emit playground->crashedLastRun(std::exchange(playground->m_crashEventId, QString()));
@@ -148,6 +179,7 @@ void Playground::close()
     playground->m_appHangTimer.stop();
     sentry_close();
     playground->m_initialized = false;
+    playground->m_daemonLogPath.clear();
     emit playground->initializedChanged(false);
 }
 
@@ -170,6 +202,15 @@ QString Playground::backend()
     return SENTRY_BACKEND;
 }
 
+QString Playground::daemonLogName()
+{
+    if (qstrcmp(SENTRY_BACKEND, "native") == 0)
+        return QStringLiteral("sentry-daemon.log");
+    if (qstrcmp(SENTRY_BACKEND, "crashpad") == 0)
+        return QStringLiteral("crashpad-handler.log");
+    return {};
+}
+
 bool Playground::isInitialized() const
 {
     return m_initialized;
@@ -183,6 +224,11 @@ bool Playground::wasInitialized() const
 Options Playground::options() const
 {
     return m_options;
+}
+
+QString Playground::daemonLogPath() const
+{
+    return m_daemonLogPath;
 }
 
 bool Playground::worker() const
