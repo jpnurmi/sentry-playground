@@ -330,13 +330,14 @@
     <property name="title">
      <string>&amp;File</string>
     </property>
+    <addaction name="actionWindow"/>
+    <addaction name="separator"/>
     <addaction name="actionQuit"/>
    </widget>
    <widget class="QMenu" name="menuView">
     <property name="title">
      <string>&amp;View</string>
     </property>
-    <addaction name="actionWindow"/>
    </widget>
    <widget class="QMenu" name="menuHelp">
     <property name="title">
@@ -355,10 +356,10 @@
   </action>
   <action name="actionWindow">
    <property name="text">
-    <string>&amp;Window</string>
+    <string>&amp;New...</string>
    </property>
    <property name="toolTip">
-    <string>Window</string>
+    <string>New Window</string>
    </property>
   </action>
   <action name="actionFeedback">

@@ -90,13 +90,15 @@ MainWindow::MainWindow(QWidget* parent)
     ui.contentLayout->setSpacing(kPageColumnSpacing);
     setupPages();
     setupWheelScrolling();
-    setupDaemonLog();
-    // only the main window remembers its size and dock
+    // only the main window shows the daemon log and remembers its size and dock
     if (!parent) {
+        setupDaemonLog();
         QSettings settings;
         restoreGeometry(settings.value(kGeometrySettingsKey).toByteArray());
         restoreState(settings.value(kStateSettingsKey).toByteArray());
     }
+    // hide the View menu without the daemon log
+    ui.menuView->menuAction()->setVisible(!ui.menuView->isEmpty());
     ui.backendLabel->setText(Playground::backend());
 
     Playground* playground = Playground::instance();
@@ -169,15 +171,16 @@ MainWindow::MainWindow(QWidget* parent)
     QObject::connect(playground, &Playground::optionsChanged, this,
         [this](const Options&) { updateConsentVisibility(); });
     QObject::connect(playground, &Playground::offlineChanged, this, &MainWindow::updateLogo);
+    // new windows bypass the init page of the main window
     QObject::connect(playground, &Playground::initializedChanged, this,
         [this](bool initialized) {
-            if (initialized)
+            if (initialized || parentWidget())
                 showRuntimePage();
             else
                 showInitPage();
         });
 
-    if (playground->isInitialized())
+    if (playground->isInitialized() || parent)
         showRuntimePage();
     else
         showInitPage();
@@ -232,7 +235,7 @@ void MainWindow::showInitPage()
 void MainWindow::showRuntimePage()
 {
     ui.crashPane->show();
-    ui.runtimeOptionsButton->show();
+    ui.runtimeOptionsButton->setVisible(!parentWidget());
     ui.pages->setCurrentWidget(ui.runtimePage);
     updateLogo();
     updateConsentVisibility();
