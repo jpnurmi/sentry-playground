@@ -138,6 +138,10 @@ if(APPLE)
     endforeach()
 endif()
 
+if(WIN32)
+    target_sources(sentry-playground PRIVATE assets/sentry-playground.rc)
+endif()
+
 include(GNUInstallDirs)
 install(TARGETS sentry-playground crashplugin
     LIBRARY DESTINATION ${CMAKE_INSTALL_BINDIR}
