@@ -5,7 +5,11 @@
 #include <QtCore/qstring.h>
 #include <QtCore/qvariant.h>
 
-typedef struct sentry_options_s sentry_options_t;
+#include <sentry.h>
+
+#if !SENTRY_SDK_VERSION_AT_LEAST(1, 0, 0)
+#define SENTRY_THREAD_STACKWALK_MODE_SINGLE SENTRY_THREAD_STACKWALK_MODE_CRASHED_ONLY
+#endif
 
 struct Options
 {

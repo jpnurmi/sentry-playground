@@ -375,7 +375,8 @@ void MainWindow::updateLogo()
     const int width = qRound(logo.width() / dpr);
     const int height = qRound(logo.height() / dpr);
     Playground* playground = Playground::instance();
-    const bool offlineAvailable = playground->isInitialized()
+    const bool offlineAvailable = SENTRY_SDK_VERSION_AT_LEAST(1, 0, 0)
+        && playground->isInitialized()
         && ui.pages->currentWidget() == ui.runtimePage;
     const bool offline = offlineAvailable && playground->offline();
     const int padding = 4;

@@ -265,7 +265,11 @@ void Playground::setFilter(bool filter)
 
 bool Playground::offline() const
 {
+#if SENTRY_SDK_VERSION_AT_LEAST(1, 0, 0)
     return m_initialized && sentry_is_offline();
+#else
+    return false;
+#endif
 }
 
 void Playground::setOffline(bool offline)
@@ -275,8 +279,10 @@ void Playground::setOffline(bool offline)
     if (!m_initialized || this->offline() == offline)
         return;
 
+#if SENTRY_SDK_VERSION_AT_LEAST(1, 0, 0)
     sentry_set_offline(offline);
     emit offlineChanged(offline);
+#endif
 }
 
 Qt::CheckState Playground::consent() const
