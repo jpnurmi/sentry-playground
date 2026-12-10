@@ -1,12 +1,14 @@
 #include "playground.h"
 #include "tracing.h"
 
+#include <QtCore/qdatetime.h>
 #include <QtCore/qdebug.h>
 #include <QtCore/qdir.h>
 #include <QtCore/qfile.h>
 #include <QtCore/qsettings.h>
 
 #include <cmath>
+#include <cstdio>
 #include <utility>
 
 namespace {
@@ -57,6 +59,19 @@ QStringList runDirectories(const QDir& database)
     return database.entryList({ QStringLiteral("*.run") }, QDir::Dirs | QDir::NoDotAndDotDot);
 }
 
+const char* loggerLevelName(sentry_level_t level)
+{
+    switch (level) {
+    case SENTRY_LEVEL_TRACE: return "TRACE";
+    case SENTRY_LEVEL_DEBUG: return "DEBUG";
+    case SENTRY_LEVEL_INFO: return "INFO";
+    case SENTRY_LEVEL_WARNING: return "WARN";
+    case SENTRY_LEVEL_ERROR: return "ERROR";
+    case SENTRY_LEVEL_FATAL: return "FATAL";
+    }
+    return "UNKNOWN";
+}
+
 } // namespace
 
 Playground::Playground(QObject *parent) : QObject{parent}
@@ -77,6 +92,10 @@ void Playground::open(const Options& options)
         close();
 
     Playground* playground = instance();
+    // queued in order with the log lines
+    QMetaObject::invokeMethod(playground, [playground]() {
+        emit playground->clientLogStarted();
+    }, Qt::QueuedConnection);
     playground->m_options = options;
     playground->m_release = options.release;
     playground->m_environment = options.environment;
@@ -119,6 +138,15 @@ void Playground::open(const Options& options)
             return sentry_value_new_null();
         }
         return metric;
+    }, nullptr);
+    sentry_options_set_logger(opt, [](sentry_level_t level, const char* message, va_list args, void*) {
+        const QString text = QString::vasprintf(message, args);
+        std::fprintf(stderr, "[sentry] %s %s\n", loggerLevelName(level), qPrintable(text));
+        const QString line = QStringLiteral("[%1] %2 %3").arg(
+            QDateTime::currentDateTime().toString(u"yyyy-MM-dd HH:mm:ss"), loggerLevelName(level), text);
+        QMetaObject::invokeMethod(Playground::instance(), [line]() {
+            emit Playground::instance()->clientLogged(line);
+        }, Qt::QueuedConnection);
     }, nullptr);
 
     // the daemon logs into the run directory that init creates, and init

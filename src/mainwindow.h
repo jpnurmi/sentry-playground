@@ -23,7 +23,7 @@ protected:
 private:
     void setupPages();
     void setupWheelScrolling();
-    void setupDaemonLog();
+    void setupLogs();
     void showInitPage();
     void showRuntimePage();
     void updateConsentVisibility();

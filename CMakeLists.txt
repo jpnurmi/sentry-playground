@@ -34,6 +34,8 @@ qt_add_executable(sentry-playground
     src/initpane.h
     src/initpane.cpp
     src/initpane.ui
+    src/logview.h
+    src/logview.cpp
     src/mainwindow.h
     src/mainwindow.cpp
     src/mainwindow.ui

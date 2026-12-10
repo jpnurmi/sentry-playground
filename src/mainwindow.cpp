@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 #include "daemonlog.h"
 #include "feedbackdialog.h"
+#include "logview.h"
 #include "playground.h"
 #include "tracing.h"
 #include "style.h"
@@ -31,7 +32,7 @@ static constexpr int kPageTopMargin = 22;
 static constexpr int kPageRightMargin = 22;
 static constexpr int kPageBottomMargin = 16;
 static constexpr int kPageColumnSpacing = 16;
-static constexpr int kDaemonLogHeight = 160;
+static constexpr int kLogHeight = 160;
 static constexpr auto kGeometrySettingsKey = "window/geometry";
 static constexpr auto kStateSettingsKey = "window/state";
 static QString consentCardStyle(const QPalette& palette, const QColor& color)
@@ -90,14 +91,14 @@ MainWindow::MainWindow(QWidget* parent)
     ui.contentLayout->setSpacing(kPageColumnSpacing);
     setupPages();
     setupWheelScrolling();
-    // only the main window shows the daemon log and remembers its size and dock
+    // only the main window shows the logs and remembers its size and docks
     if (!parent) {
-        setupDaemonLog();
+        setupLogs();
         QSettings settings;
         restoreGeometry(settings.value(kGeometrySettingsKey).toByteArray());
         restoreState(settings.value(kStateSettingsKey).toByteArray());
     }
-    // hide the View menu without the daemon log
+    // hide the View menu without the logs
     ui.menuView->menuAction()->setVisible(!ui.menuView->isEmpty());
     ui.backendLabel->setText(Playground::backend());
 
@@ -206,20 +207,36 @@ void MainWindow::setupWheelScrolling()
     }
 }
 
-void MainWindow::setupDaemonLog()
+void MainWindow::setupLogs()
 {
-    const QString name = Playground::daemonLogName();
-    if (name.isEmpty())
-        return;
+    auto* clientDock = new QDockWidget("sentry-playground", this);
+    clientDock->setObjectName("clientLogDock");
+    auto* clientLog = new LogView(clientDock);
+    clientLog->setPlaceholderText("No output");
+    Playground* playground = Playground::instance();
+    QObject::connect(playground, &Playground::clientLogStarted, clientLog, [clientLog]() {
+        clientLog->appendHeader(QStringLiteral("pid %1").arg(QCoreApplication::applicationPid()));
+    });
+    QObject::connect(playground, &Playground::clientLogged, clientLog,
+        [clientLog](const QString& line) { clientLog->append(line + '\n'); });
+    clientDock->setWidget(clientLog);
+    addDockWidget(Qt::BottomDockWidgetArea, clientDock);
+    ui.menuView->addAction(clientDock->toggleViewAction());
 
-    auto* dock = new QDockWidget(name, this);
-    dock->setObjectName("daemonLogDock");
-    dock->setWidget(new DaemonLog(dock));
-    addDockWidget(Qt::BottomDockWidgetArea, dock);
-    ui.menuView->addAction(dock->toggleViewAction());
+    const QString name = Playground::daemonLogName();
+    if (!name.isEmpty()) {
+        auto* dock = new QDockWidget(name, this);
+        dock->setObjectName("daemonLogDock");
+        dock->setWidget(new DaemonLog(dock));
+        addDockWidget(Qt::BottomDockWidgetArea, dock);
+        tabifyDockWidget(clientDock, dock);
+        ui.menuView->addAction(dock->toggleViewAction());
+        clientDock->raise();
+    }
+
     // grow the window instead of squeezing the pages
-    resize(width(), height() + kDaemonLogHeight);
-    resizeDocks({ dock }, { kDaemonLogHeight }, Qt::Vertical);
+    resize(width(), height() + kLogHeight);
+    resizeDocks({ clientDock }, { kLogHeight }, Qt::Vertical);
 }
 
 void MainWindow::showInitPage()

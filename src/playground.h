@@ -89,6 +89,8 @@ signals:
     void eventCaptured(const QString& eventId);
     void crashedLastRun(const QString& eventId);
     void lastRunDaemonLog(const QString& path, const QString& log);
+    void clientLogStarted();
+    void clientLogged(const QString& line);
 
 public slots:
     void captureMessage(int level, const QString& message);
