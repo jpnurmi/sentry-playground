@@ -11,6 +11,14 @@
 #define SENTRY_THREAD_STACKWALK_MODE_SINGLE SENTRY_THREAD_STACKWALK_MODE_CRASHED_ONLY
 #endif
 
+// unreleased, detected by the attachment type that comes with it
+#ifdef SENTRY_ATTACHMENT_TYPE_FLAMEGRAPH
+#define HAVE_APP_HANG_MODE
+#else
+#define SENTRY_APP_HANG_MODE_SNAPSHOT 0
+#define SENTRY_APP_HANG_MODE_FLAMEGRAPH 1
+#endif
+
 struct Options
 {
     Options();
@@ -48,6 +56,7 @@ struct Options
     bool enableAppHangTracking = false;
     int appHangTimeout = 5000;
     int appHangThreadStackwalkMode;
+    int appHangMode;
     int threadStackwalkMode;
     int crashUploadMode;
     int maxStackCaptureSize = 0;

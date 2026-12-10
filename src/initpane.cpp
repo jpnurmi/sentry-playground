@@ -228,6 +228,7 @@ void InitPane::setupFormAlignment()
         ui.cacheMaxAgeLabel,
         ui.appHangTimeoutLabel,
         ui.appHangThreadStackwalkModeLabel,
+        ui.appHangModeLabel,
         ui.crashHandlingSpacerLabel,
         ui.crashReporterPathLabel,
         ui.crashMemoryReserveLabel,
@@ -342,6 +343,11 @@ void InitPane::setupControls()
     ui.minidumpModeBox->addItem("Full", SENTRY_MINIDUMP_MODE_FULL);
     ui.appHangThreadStackwalkModeBox->addItem("Hung thread", SENTRY_THREAD_STACKWALK_MODE_SINGLE);
     ui.appHangThreadStackwalkModeBox->addItem("All threads", SENTRY_THREAD_STACKWALK_MODE_ALL);
+    ui.appHangModeBox->addItem("Snapshot", SENTRY_APP_HANG_MODE_SNAPSHOT);
+    ui.appHangModeBox->addItem("Flamegraph", SENTRY_APP_HANG_MODE_FLAMEGRAPH);
+#ifndef HAVE_APP_HANG_MODE
+    ui.appHangModeBox->setEnabled(false);
+#endif
     ui.threadStackwalkModeBox->addItem("Crashed thread", SENTRY_THREAD_STACKWALK_MODE_SINGLE);
     ui.threadStackwalkModeBox->addItem("All threads", SENTRY_THREAD_STACKWALK_MODE_ALL);
     ui.crashUploadModeBox->addItem("Sync", SENTRY_CRASH_UPLOAD_MODE_SYNC);
@@ -524,6 +530,8 @@ void InitPane::setupControls()
         this, &InitPane::updateSummaries);
     connect(ui.appHangThreadStackwalkModeBox, qOverload<int>(&QComboBox::currentIndexChanged),
         this, &InitPane::updateSummaries);
+    connect(ui.appHangModeBox, qOverload<int>(&QComboBox::currentIndexChanged),
+        this, &InitPane::updateSummaries);
     connect(ui.loggerLevelBox, qOverload<int>(&QComboBox::currentIndexChanged),
         this, &InitPane::updateSummaries);
     connect(ui.crashReportingModeBox, qOverload<int>(&QComboBox::currentIndexChanged),
@@ -618,6 +626,7 @@ void InitPane::populate(const Options& options)
         ui.enableAppHangTrackingBox,
         ui.appHangTimeoutBox,
         ui.appHangThreadStackwalkModeBox,
+        ui.appHangModeBox,
         ui.threadStackwalkModeBox,
         ui.crashUploadModeBox,
         ui.maxStackCaptureSizeBox,
@@ -686,6 +695,10 @@ void InitPane::populate(const Options& options)
     ui.appHangThreadStackwalkModeBox->setCurrentIndex(appHangThreadStackwalkModeIndex >= 0
         ? appHangThreadStackwalkModeIndex
         : ui.appHangThreadStackwalkModeBox->findData(SENTRY_THREAD_STACKWALK_MODE_SINGLE));
+    const int appHangModeIndex = ui.appHangModeBox->findData(options.appHangMode);
+    ui.appHangModeBox->setCurrentIndex(appHangModeIndex >= 0
+        ? appHangModeIndex
+        : ui.appHangModeBox->findData(SENTRY_APP_HANG_MODE_SNAPSHOT));
     const int threadStackwalkModeIndex = ui.threadStackwalkModeBox->findData(options.threadStackwalkMode);
     ui.threadStackwalkModeBox->setCurrentIndex(threadStackwalkModeIndex >= 0
         ? threadStackwalkModeIndex
@@ -753,6 +766,7 @@ Options InitPane::optionsFromPage() const
     options.enableAppHangTracking = ui.enableAppHangTrackingBox->isChecked();
     options.appHangTimeout = ui.appHangTimeoutBox->value();
     options.appHangThreadStackwalkMode = ui.appHangThreadStackwalkModeBox->currentData().toInt();
+    options.appHangMode = ui.appHangModeBox->currentData().toInt();
     options.threadStackwalkMode = ui.threadStackwalkModeBox->currentData().toInt();
     options.crashUploadMode = ui.crashUploadModeBox->currentData().toInt();
     options.maxStackCaptureSize = ui.maxStackCaptureSizeBox->value();
@@ -1023,10 +1037,13 @@ void InitPane::updateSummaries()
     setStatus(ui.databaseSummaryStatus, true);
 
     const bool appHangEnabled = ui.enableAppHangTrackingBox->isChecked();
+    QStringList appHangParts = {
+        QStringLiteral("%1 ms").arg(ui.appHangTimeoutBox->value()),
+        ui.appHangThreadStackwalkModeBox->currentText().toLower(),
+        ui.appHangModeBox->currentText().toLower(),
+    };
     ui.appHangSummaryLabel->setText(appHangEnabled
-            ? QStringLiteral("%1 ms, %2")
-                  .arg(ui.appHangTimeoutBox->value())
-                  .arg(ui.appHangThreadStackwalkModeBox->currentText().toLower())
+            ? appHangParts.join(QStringLiteral(", "))
             : QStringLiteral("N/A"));
     setStatus(ui.appHangSummaryStatus, appHangEnabled);
 

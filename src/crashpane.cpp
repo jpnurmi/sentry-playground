@@ -7,6 +7,7 @@
 #include <QtCore/qcoreapplication.h>
 #include <QtCore/qdebug.h>
 #include <QtCore/qdir.h>
+#include <QtCore/qelapsedtimer.h>
 #include <QtCore/qthread.h>
 #include <QtWidgets/qabstractbutton.h>
 #include <QtWidgets/qmenu.h>
@@ -39,6 +40,37 @@ Q_NEVER_INLINE void holdThreadStressStack(int depth, QMutex* mutex,
 
     if (keepFrame < 0)
         qFatal("invalid thread stress stack depth");
+}
+
+// inlined rather than tail called, which would drop the caller's frame
+Q_ALWAYS_INLINE void busyWait(int ms)
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (!timer.hasExpired(ms)) {
+        // stay in app code rather than in the clock
+        for (volatile int i = 0; i < 100000; ++i) {
+        }
+    }
+}
+
+Q_NEVER_INLINE void longHang()
+{
+    busyWait(600);
+}
+
+Q_NEVER_INLINE void mediumHang()
+{
+    busyWait(300);
+}
+
+// sleeps in steps because a single sleep would be a tail call
+Q_NEVER_INLINE void shortHang()
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (!timer.hasExpired(150))
+        QThread::msleep(10);
 }
 
 } // namespace
@@ -109,7 +141,15 @@ static void doHang()
     TRACE_FUNCTION();
     qDebug() << "app hang";
 
-    QThread::msleep(Playground::instance()->options().appHangTimeout + kAppHangMargin);
+    // varying stacks for app hang flamegraphs, with phases spanning several samples
+    const int duration = Playground::instance()->options().appHangTimeout + kAppHangMargin;
+    QElapsedTimer timer;
+    timer.start();
+    while (!timer.hasExpired(duration)) {
+        longHang();
+        mediumHang();
+        shortHang();
+    }
 }
 
 CrashPane::CrashPane(QWidget* parent)

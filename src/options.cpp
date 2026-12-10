@@ -105,6 +105,17 @@ int normalizeAppHangThreadStackwalkMode(int mode)
     }
 }
 
+int normalizeAppHangMode(int mode)
+{
+    switch (mode) {
+    case SENTRY_APP_HANG_MODE_SNAPSHOT:
+    case SENTRY_APP_HANG_MODE_FLAMEGRAPH:
+        return mode;
+    default:
+        return SENTRY_APP_HANG_MODE_SNAPSHOT;
+    }
+}
+
 int normalizeThreadStackwalkMode(int mode)
 {
     switch (mode) {
@@ -134,6 +145,7 @@ Options::Options()
     , crashReportingMode(SENTRY_CRASH_REPORTING_MODE_NATIVE_WITH_MINIDUMP)
     , minidumpMode(SENTRY_MINIDUMP_MODE_SMART)
     , appHangThreadStackwalkMode(SENTRY_THREAD_STACKWALK_MODE_SINGLE)
+    , appHangMode(SENTRY_APP_HANG_MODE_SNAPSHOT)
     , threadStackwalkMode(SENTRY_THREAD_STACKWALK_MODE_ALL)
     , crashUploadMode(SENTRY_CRASH_UPLOAD_MODE_SYNC)
     , symbolizeStacktraces(defaultSymbolizeStacktraces())
@@ -181,6 +193,10 @@ bool Options::load(const QByteArray &data)
     enableAppHangTracking = values.value("enableAppHangTracking", enableAppHangTracking).toBool();
     appHangTimeout = values.value("appHangTimeout", appHangTimeout).toInt();
     appHangThreadStackwalkMode = values.value("appHangThreadStackwalkMode", appHangThreadStackwalkMode).toInt();
+    if (values.contains("appHangMode"))
+        appHangMode = values.value("appHangMode", appHangMode).toInt();
+    else if (values.value("enableAppHangFlamegraphs").toBool())
+        appHangMode = SENTRY_APP_HANG_MODE_FLAMEGRAPH;
     threadStackwalkMode = values.value("threadStackwalkMode", threadStackwalkMode).toInt();
     crashUploadMode = values.value("crashUploadMode", crashUploadMode).toInt();
     maxStackCaptureSize = values.value("maxStackCaptureSize", maxStackCaptureSize).toInt();
@@ -209,6 +225,7 @@ bool Options::load(const QByteArray &data)
     minidumpMode = normalizeMinidumpMode(minidumpMode);
     appHangTimeout = std::max(0, appHangTimeout);
     appHangThreadStackwalkMode = normalizeAppHangThreadStackwalkMode(appHangThreadStackwalkMode);
+    appHangMode = normalizeAppHangMode(appHangMode);
     threadStackwalkMode = normalizeThreadStackwalkMode(threadStackwalkMode);
     crashUploadMode = normalizeCrashUploadMode(crashUploadMode);
     maxStackCaptureSize = std::max(0, maxStackCaptureSize);
@@ -249,6 +266,7 @@ QVariantMap Options::toMap() const
     values.insert("enableAppHangTracking", enableAppHangTracking);
     values.insert("appHangTimeout", appHangTimeout);
     values.insert("appHangThreadStackwalkMode", normalizeAppHangThreadStackwalkMode(appHangThreadStackwalkMode));
+    values.insert("appHangMode", normalizeAppHangMode(appHangMode));
     values.insert("threadStackwalkMode", normalizeThreadStackwalkMode(threadStackwalkMode));
     values.insert("crashUploadMode", normalizeCrashUploadMode(crashUploadMode));
     values.insert("maxStackCaptureSize", maxStackCaptureSize);
@@ -319,6 +337,11 @@ sentry_options_t *Options::toNative() const
     sentry_options_set_app_hang_thread_stackwalk_mode(
         opt,
         static_cast<sentry_thread_stackwalk_mode_t>(normalizeAppHangThreadStackwalkMode(appHangThreadStackwalkMode)));
+#ifdef HAVE_APP_HANG_MODE
+    sentry_options_set_app_hang_mode(
+        opt,
+        static_cast<sentry_app_hang_mode_t>(normalizeAppHangMode(appHangMode)));
+#endif
     sentry_options_set_thread_stackwalk_mode(
         opt,
         static_cast<sentry_thread_stackwalk_mode_t>(normalizeThreadStackwalkMode(threadStackwalkMode)));
