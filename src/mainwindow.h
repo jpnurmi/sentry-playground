@@ -7,6 +7,7 @@
 #include "ui_mainwindow.h"
 
 class QAction;
+class QSplitter;
 
 class MainWindow : public QMainWindow
 {
@@ -33,6 +34,7 @@ private:
     void updateLogo();
 
     Ui::MainWindow ui;
+    QSplitter *m_splitter = nullptr;
 };
 
 #endif // MAINWINDOW_H

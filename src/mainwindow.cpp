@@ -20,11 +20,11 @@
 #include <QtWidgets/qboxlayout.h>
 #include <QtWidgets/qcombobox.h>
 #include <QtWidgets/qdialog.h>
-#include <QtWidgets/qdockwidget.h>
 #include <QtWidgets/qlabel.h>
 #include <QtWidgets/qlineedit.h>
 #include <QtWidgets/qpushbutton.h>
 #include <QtWidgets/qsizepolicy.h>
+#include <QtWidgets/qsplitter.h>
 #include <QtWidgets/qtoolbutton.h>
 
 static constexpr int kPageLeftMargin = 22;
@@ -32,9 +32,9 @@ static constexpr int kPageTopMargin = 22;
 static constexpr int kPageRightMargin = 22;
 static constexpr int kPageBottomMargin = 16;
 static constexpr int kPageColumnSpacing = 16;
-static constexpr int kLogHeight = 160;
+static constexpr int kLogHeight = 120;
 static constexpr auto kGeometrySettingsKey = "window/geometry";
-static constexpr auto kStateSettingsKey = "window/state";
+static constexpr auto kSplitterSettingsKey = "window/logs";
 static QString consentCardStyle(const QPalette& palette, const QColor& color)
 {
     const QColor window = palette.color(QPalette::Window);
@@ -91,12 +91,12 @@ MainWindow::MainWindow(QWidget* parent)
     ui.contentLayout->setSpacing(kPageColumnSpacing);
     setupPages();
     setupWheelScrolling();
-    // only the main window shows the logs and remembers its size and docks
+    // only the main window shows the logs and remembers its size and their heights
     if (!parent) {
         setupLogs();
         QSettings settings;
         restoreGeometry(settings.value(kGeometrySettingsKey).toByteArray());
-        restoreState(settings.value(kStateSettingsKey).toByteArray());
+        m_splitter->restoreState(settings.value(kSplitterSettingsKey).toByteArray());
     }
     // hide the View menu without the logs
     ui.menuView->menuAction()->setVisible(!ui.menuView->isEmpty());
@@ -209,34 +209,50 @@ void MainWindow::setupWheelScrolling()
 
 void MainWindow::setupLogs()
 {
-    auto* clientDock = new QDockWidget("sentry-playground", this);
-    clientDock->setObjectName("clientLogDock");
-    auto* clientLog = new LogView(clientDock);
-    clientLog->setPlaceholderText("No output");
+    // the logs share the right column with the pages, so the left panel runs full height
+    m_splitter = new QSplitter(Qt::Vertical, ui.pageShell);
+    m_splitter->setChildrenCollapsible(false);
+    ui.contentLayout->replaceWidget(ui.pages, m_splitter);
+    m_splitter->addWidget(ui.pages);
+
     Playground* playground = Playground::instance();
+    auto addLog = [this](const QString& title, LogView* log) {
+        auto* pane = new QWidget;
+        auto* layout = new QVBoxLayout(pane);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(0);
+        auto* header = new QLabel(title, pane);
+        header->setContentsMargins(0, 4, 0, 4);
+        layout->addWidget(header);
+        layout->addWidget(log);
+        m_splitter->addWidget(pane);
+
+        QAction* action = ui.menuView->addAction(title);
+        action->setCheckable(true);
+        action->setChecked(true);
+        // the output is only relevant on the runtime page
+        auto updateVisibility = [this, pane, action]() {
+            pane->setVisible(action->isChecked() && ui.pages->currentWidget() == ui.runtimePage);
+        };
+        QObject::connect(action, &QAction::toggled, pane, updateVisibility);
+        QObject::connect(ui.pages, &QStackedWidget::currentChanged, pane, updateVisibility);
+        updateVisibility();
+    };
+
+    auto* clientLog = new LogView;
+    clientLog->setPlaceholderText("No output");
     QObject::connect(playground, &Playground::clientLogStarted, clientLog, [clientLog]() {
         clientLog->appendHeader(QStringLiteral("pid %1").arg(QCoreApplication::applicationPid()));
     });
     QObject::connect(playground, &Playground::clientLogged, clientLog,
         [clientLog](const QString& line) { clientLog->append(line + '\n'); });
-    clientDock->setWidget(clientLog);
-    addDockWidget(Qt::BottomDockWidgetArea, clientDock);
-    ui.menuView->addAction(clientDock->toggleViewAction());
+    addLog("sentry-playground", clientLog);
 
     const QString name = Playground::daemonLogName();
-    if (!name.isEmpty()) {
-        auto* dock = new QDockWidget(name, this);
-        dock->setObjectName("daemonLogDock");
-        dock->setWidget(new DaemonLog(dock));
-        addDockWidget(Qt::BottomDockWidgetArea, dock);
-        tabifyDockWidget(clientDock, dock);
-        ui.menuView->addAction(dock->toggleViewAction());
-        clientDock->raise();
-    }
+    if (!name.isEmpty())
+        addLog(name, new DaemonLog);
 
-    // grow the window instead of squeezing the pages
-    resize(width(), height() + kLogHeight);
-    resizeDocks({ clientDock }, { kLogHeight }, Qt::Vertical);
+    m_splitter->setSizes(QList<int>(m_splitter->count(), kLogHeight));
 }
 
 void MainWindow::showInitPage()
@@ -359,7 +375,7 @@ void MainWindow::closeEvent(QCloseEvent* event)
     if (!parentWidget()) {
         QSettings settings;
         settings.setValue(kGeometrySettingsKey, saveGeometry());
-        settings.setValue(kStateSettingsKey, saveState());
+        settings.setValue(kSplitterSettingsKey, m_splitter->saveState());
     }
     QMainWindow::closeEvent(event);
 }
