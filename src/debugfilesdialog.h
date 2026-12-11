@@ -40,7 +40,6 @@ private:
     {
         QWidget* page = nullptr;
         QLabel* summary = nullptr;
-        QPushButton* button = nullptr;
         LogView* output = nullptr;
         QProcess* process = nullptr;
         QString directory;
@@ -54,6 +53,7 @@ private:
         QStringDecoder stderrDecoder{ QStringDecoder::Utf8 };
     };
 
+    Section& currentSection();
     QStringList currentDebugIds(const Section& section) const;
     void refreshQtUpload();
     void previewUpload(Section& section);
@@ -64,11 +64,13 @@ private:
     QProcess* startSentry(Section& section, const QStringList& variables, const QStringList& arguments);
     void appendOutput(Section& section, const QString& text);
     void finishUpload(Section& section, int exitCode);
+    void updateUploadButton();
     void updateUploadStatus();
     void setUploadStatus(UploadStatus status);
 
     QString m_dsn;
     QTabWidget* m_tabs = nullptr;
+    QPushButton* m_uploadButton = nullptr;
     Section m_app;
     Section m_qt;
     QStringList m_qtDebugIds;

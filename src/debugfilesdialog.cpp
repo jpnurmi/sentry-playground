@@ -16,6 +16,7 @@
 #include <QtCore/qurl.h>
 #include <QtWidgets/qapplication.h>
 #include <QtWidgets/qboxlayout.h>
+#include <QtWidgets/qdialogbuttonbox.h>
 #include <QtWidgets/qlabel.h>
 #include <QtWidgets/qpushbutton.h>
 #include <QtWidgets/qtabwidget.h>
@@ -193,14 +194,9 @@ DebugFilesDialog::DebugFilesDialog(QWidget* parent)
         auto* page = new QWidget(m_tabs);
         section.page = page;
         auto* pageLayout = new QVBoxLayout(page);
-        auto* headerLayout = new QHBoxLayout;
         section.summary = new QLabel(page);
         section.summary->setWordWrap(true);
-        headerLayout->addWidget(section.summary, 1);
-        section.button = new QPushButton("Upload", page);
-        headerLayout->addWidget(section.button);
-        pageLayout->addLayout(headerLayout);
-        connect(section.button, &QPushButton::clicked, this, [this, &section]() { startUpload(section); });
+        pageLayout->addWidget(section.summary);
 
         section.output = new LogView(page);
         section.output->setMaximumBlockCount(2000);
@@ -222,6 +218,15 @@ DebugFilesDialog::DebugFilesDialog(QWidget* parent)
 
     addSection(m_qt, "Qt");
     m_qt.historyKey = kUploadedQtDebugIdsHistorySettingsKey;
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    m_uploadButton = buttons->addButton("Upload", QDialogButtonBox::ApplyRole);
+    connect(m_uploadButton, &QPushButton::clicked, this, [this]() { startUpload(currentSection()); });
+    connect(m_tabs, &QTabWidget::currentChanged, this, &DebugFilesDialog::updateUploadButton);
+    layout->addSpacing(12);
+    layout->addWidget(buttons);
+    updateUploadButton();
 }
 
 DebugFilesDialog::UploadStatus DebugFilesDialog::uploadStatus() const
@@ -259,6 +264,11 @@ void DebugFilesDialog::prepareUpload(const QString& dsn)
     show();
     raise();
     activateWindow();
+}
+
+DebugFilesDialog::Section& DebugFilesDialog::currentSection()
+{
+    return m_tabs->currentWidget() == m_qt.page ? m_qt : m_app;
 }
 
 QStringList DebugFilesDialog::currentDebugIds(const Section& section) const
@@ -305,7 +315,7 @@ void DebugFilesDialog::refreshQtUpload()
         m_qt.arguments.clear();
     else
         m_qt.arguments = QStringList{ QStringLiteral("debug-files"), QStringLiteral("upload") } + ids + paths;
-    m_qt.button->setEnabled(!m_qt.arguments.isEmpty());
+    updateUploadButton();
 }
 
 void DebugFilesDialog::previewUpload(Section& section)
@@ -314,7 +324,6 @@ void DebugFilesDialog::previewUpload(Section& section)
     if (section.arguments.isEmpty())
         return;
 
-    section.button->setEnabled(false);
     appendOutput(section, QStringLiteral("$ cd %1\n").arg(section.directory));
     streamSentry(section, {}, section.arguments + QStringList{ QStringLiteral("--no-upload") });
 }
@@ -335,8 +344,6 @@ void DebugFilesDialog::startUpload(Section& section)
             "error: initialize with a DSN that includes a project ID before uploading debug files\n");
         return;
     }
-
-    section.button->setEnabled(false);
 
     if (!target.org.isEmpty()) {
         runUpload(section, {}, target.org, target.project);
@@ -440,6 +447,7 @@ QProcess* DebugFilesDialog::startSentry(Section& section, const QStringList& var
 
     auto* process = new QProcess(this);
     section.process = process;
+    updateUploadButton();
     section.stdoutDecoder.resetState();
     section.stderrDecoder.resetState();
     process->setProgram(sentryProgram());
@@ -480,7 +488,7 @@ void DebugFilesDialog::finishUpload(Section& section, int exitCode)
     appendOutput(section, QStringLiteral("\nexit code: %1\n").arg(exitCode));
     section.process->deleteLater();
     section.process = nullptr;
-    section.button->setEnabled(!section.arguments.isEmpty());
+    updateUploadButton();
 
     const QStringList debugIds = section.debugIds;
     section.debugIds.clear();
@@ -500,6 +508,12 @@ void DebugFilesDialog::finishUpload(Section& section, int exitCode)
     } else {
         refreshUploadStatus();
     }
+}
+
+void DebugFilesDialog::updateUploadButton()
+{
+    const Section& section = currentSection();
+    m_uploadButton->setEnabled(!section.arguments.isEmpty() && !section.process);
 }
 
 void DebugFilesDialog::updateUploadStatus()
