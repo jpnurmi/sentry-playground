@@ -14,14 +14,20 @@ LogView::LogView(QWidget* parent)
     QFont font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     font.setPointSizeF(font.pointSizeF() - 1);
     setFont(font);
+    // a dark terminal in a dark theme, and a tinted pane in a light theme
+    const QColor windowColor = palette().color(QPalette::Window);
     const QColor textColor = palette().color(QPalette::WindowText);
+    const bool dark = windowColor.lightness() < textColor.lightness();
     setStyleSheet(QStringLiteral(
         "QPlainTextEdit {"
         " background: %1;"
+        " color: %2;"
         " border: none;"
         " padding: 6px;"
+        " selection-background-color: #3b82f6;"
         " }")
-            .arg(Style::cssRgb(Style::blendedColor(palette().color(QPalette::Window), textColor, 10))));
+            .arg(dark ? QStringLiteral("#111318") : Style::cssRgb(Style::blendedColor(windowColor, textColor, 10)),
+                dark ? QStringLiteral("#e6edf3") : Style::cssRgb(textColor)));
 
     // keep following the output until scrolled away from the end
     QScrollBar* scrollBar = verticalScrollBar();
