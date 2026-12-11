@@ -6,7 +6,7 @@
 #include <QtWidgets/qdialog.h>
 
 class QLabel;
-class QPlainTextEdit;
+class LogView;
 class QProcess;
 class QPushButton;
 class QString;
@@ -41,7 +41,7 @@ private:
         QWidget* page = nullptr;
         QLabel* summary = nullptr;
         QPushButton* button = nullptr;
-        QPlainTextEdit* output = nullptr;
+        LogView* output = nullptr;
         QProcess* process = nullptr;
         QString directory;
         QStringList arguments;

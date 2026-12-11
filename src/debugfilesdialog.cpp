@@ -1,4 +1,5 @@
 #include "debugfilesdialog.h"
+#include "logview.h"
 #include "style.h"
 
 #include <QtCore/qcoreapplication.h>
@@ -13,12 +14,9 @@
 #include <QtCore/qsettings.h>
 #include <QtCore/qstandardpaths.h>
 #include <QtCore/qurl.h>
-#include <QtGui/qfontdatabase.h>
-#include <QtGui/qtextcursor.h>
 #include <QtWidgets/qapplication.h>
 #include <QtWidgets/qboxlayout.h>
 #include <QtWidgets/qlabel.h>
-#include <QtWidgets/qplaintextedit.h>
 #include <QtWidgets/qpushbutton.h>
 #include <QtWidgets/qtabwidget.h>
 #include <sentry.h>
@@ -204,23 +202,9 @@ DebugFilesDialog::DebugFilesDialog(QWidget* parent)
         pageLayout->addLayout(headerLayout);
         connect(section.button, &QPushButton::clicked, this, [this, &section]() { startUpload(section); });
 
-        section.output = new QPlainTextEdit(page);
-        section.output->setReadOnly(true);
-        section.output->setLineWrapMode(QPlainTextEdit::NoWrap);
+        section.output = new LogView(page);
         section.output->setMaximumBlockCount(2000);
         section.output->setPlaceholderText("sentry output");
-        QFont font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-        font.setPointSizeF(font.pointSizeF() - 1);
-        section.output->setFont(font);
-        section.output->setStyleSheet(
-            "QPlainTextEdit {"
-            " background: #111318;"
-            " color: #e6edf3;"
-            " border: 1px solid #4b5563;"
-            " border-radius: 4px;"
-            " padding: 6px;"
-            " selection-background-color: #3b82f6;"
-            " }");
         pageLayout->addWidget(section.output);
         m_tabs->addTab(page, title);
     };
@@ -485,11 +469,7 @@ void DebugFilesDialog::appendOutput(Section& section, const QString& text)
     if (text.isEmpty())
         return;
 
-    QTextCursor cursor = section.output->textCursor();
-    cursor.movePosition(QTextCursor::End);
-    cursor.insertText(text);
-    section.output->setTextCursor(cursor);
-    section.output->ensureCursorVisible();
+    section.output->append(text);
 }
 
 void DebugFilesDialog::finishUpload(Section& section, int exitCode)
