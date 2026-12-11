@@ -1,4 +1,5 @@
 #include "logview.h"
+#include "style.h"
 
 #include <QtGui/qfontdatabase.h>
 #include <QtGui/qtextcursor.h>
@@ -13,14 +14,14 @@ LogView::LogView(QWidget* parent)
     QFont font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     font.setPointSizeF(font.pointSizeF() - 1);
     setFont(font);
-    setStyleSheet(
+    const QColor textColor = palette().color(QPalette::WindowText);
+    setStyleSheet(QStringLiteral(
         "QPlainTextEdit {"
-        " background: #111318;"
-        " color: #e6edf3;"
+        " background: %1;"
         " border: none;"
         " padding: 6px;"
-        " selection-background-color: #3b82f6;"
-        " }");
+        " }")
+            .arg(Style::cssRgb(Style::blendedColor(palette().color(QPalette::Window), textColor, 10))));
 
     // keep following the output until scrolled away from the end
     QScrollBar* scrollBar = verticalScrollBar();
@@ -47,5 +48,5 @@ void LogView::appendHeader(const QString& title)
 {
     // a header like tail's between files
     const QString header = QStringLiteral("==> %1 <==\n").arg(title);
-    append(document()->isEmpty() ? header : '\n' + header, QColor("#8b949e"));
+    append(document()->isEmpty() ? header : '\n' + header, palette().color(QPalette::PlaceholderText));
 }
