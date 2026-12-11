@@ -9,6 +9,7 @@
 #include <QtCore/qdir.h>
 #include <QtCore/qthread.h>
 #include <QtWidgets/qabstractbutton.h>
+#include <QtWidgets/qmenu.h>
 #include <QtWidgets/qmessagebox.h>
 
 #include <stdexcept>
@@ -121,8 +122,23 @@ CrashPane::CrashPane(QWidget* parent)
 #endif
 
     Playground* playground = Playground::instance();
-    ui.workerBox->setChecked(playground->worker());
-    ui.filterBox->setChecked(playground->filter());
+    // rarely used toggles behind the ellipsis button
+    auto* moreMenu = new QMenu(this);
+    moreMenu->setToolTipsVisible(true);
+    QAction* threadStressAction = moreMenu->addAction("Threads");
+    threadStressAction->setToolTip("Keep 100 worker threads alive with 128 stack frames each");
+    threadStressAction->setCheckable(true);
+    QAction* filterAction = moreMenu->addAction("Filter");
+    filterAction->setCheckable(true);
+    filterAction->setChecked(playground->filter());
+    QAction* workerAction = moreMenu->addAction("Worker");
+    workerAction->setCheckable(true);
+    workerAction->setChecked(playground->worker());
+    ui.moreButton->setFixedSize(22, 22);
+    ui.moreButton->setIconSize(QSize(16, 16));
+    ui.moreButton->setToolTip("More options");
+    ui.moreButton->setMenu(moreMenu);
+    ui.moreButton->setPopupMode(QToolButton::InstantPopup);
 
     connect(ui.crashButton, &QAbstractButton::clicked, this, [this] { triggerCrash(&triggerSegfault); });
     connect(ui.stackOverflowButton, &QAbstractButton::clicked, this, [this] { triggerCrash(&triggerStackOverflow); });
@@ -152,13 +168,13 @@ CrashPane::CrashPane(QWidget* parent)
     updateDebugFilesStatus();
     refreshPaletteStyles();
 
-    connect(ui.workerBox, &QAbstractButton::toggled, playground, &Playground::setWorker);
-    connect(playground, &Playground::workerChanged, ui.workerBox, &QAbstractButton::setChecked);
+    connect(workerAction, &QAction::toggled, playground, &Playground::setWorker);
+    connect(playground, &Playground::workerChanged, workerAction, &QAction::setChecked);
 
-    connect(ui.filterBox, &QAbstractButton::toggled, playground, &Playground::setFilter);
-    connect(playground, &Playground::filterChanged, ui.filterBox, &QAbstractButton::setChecked);
+    connect(filterAction, &QAction::toggled, playground, &Playground::setFilter);
+    connect(playground, &Playground::filterChanged, filterAction, &QAction::setChecked);
 
-    connect(ui.threadStressBox, &QAbstractButton::toggled,
+    connect(threadStressAction, &QAction::toggled,
             this, &CrashPane::setThreadStressEnabled);
 }
 
@@ -248,6 +264,10 @@ void CrashPane::refreshPaletteStyles()
     tinted.setColor(QPalette::ButtonText, color);
     ui.debugFilesButton->setIcon(Style::makeWarningIcon(color, devicePixelRatioF()));
     ui.debugFilesButton->setStyleSheet(Style::circularButtonStyle(tinted));
+
+    ui.moreButton->setIcon(Style::makeEllipsisIcon(palette(), devicePixelRatioF()));
+    ui.moreButton->setStyleSheet(Style::circularButtonStyle(palette(), QStringLiteral("background: transparent;"))
+        + QStringLiteral("QToolButton::menu-indicator { image: none; }"));
 }
 
 void CrashPane::updateDebugFilesStatus()
