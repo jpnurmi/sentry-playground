@@ -412,6 +412,16 @@ void Style::drawPrimitive(PrimitiveElement element, const QStyleOption* option,
         && qobject_cast<const QLineEdit*>(widget) && isComboBoxEditor(widget)) {
         return;
     }
+    if (element == PE_IndicatorDockWidgetResizeHandle) {
+        // a hairline like the menu bar's instead of the grip dots
+        const QColor color = option->palette.color(QPalette::Window).darker(112);
+        const QRect& rect = option->rect;
+        if (rect.width() > rect.height())
+            painter->fillRect(rect.left(), rect.center().y(), rect.width(), 1, color);
+        else
+            painter->fillRect(rect.center().x(), rect.top(), 1, rect.height(), color);
+        return;
+    }
     QProxyStyle::drawPrimitive(element, option, painter, widget);
 }
 
