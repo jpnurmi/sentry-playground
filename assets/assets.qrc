@@ -4,5 +4,6 @@
         <file>sentry-glyph-dark@2x.png</file>
         <file>sentry-glyph-light.png</file>
         <file>sentry-glyph-light@2x.png</file>
+        <file>fontawesome/fa-solid-900.otf</file>
     </qresource>
 </RCC>

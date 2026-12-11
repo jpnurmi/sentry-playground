@@ -1,6 +1,7 @@
 #include "style.h"
 
 #include <QtCore/qmath.h>
+#include <QtGui/qfontdatabase.h>
 #include <QtGui/qguiapplication.h>
 #include <QtGui/qpainter.h>
 #include <QtGui/qpixmap.h>
@@ -222,6 +223,47 @@ QIcon Style::makeEllipsisIcon(const QPalette& palette, qreal dpr)
     for (int x : { 5, 8, 11 })
         p.drawEllipse(QPointF(x, size / 2.0), 1.2, 1.2);
     return QIcon(pixmap);
+}
+
+QIcon Style::makeGlyphIcon(char16_t glyph, const QPalette& palette, qreal dpr, bool badge)
+{
+    // Font Awesome like the Sentry desktop crash reporter
+    static const QString family = QFontDatabase::applicationFontFamilies(
+        QFontDatabase::addApplicationFont(QStringLiteral(":/assets/fontawesome/fa-solid-900.otf"))).value(0);
+    QFont font(family);
+    font.setPixelSize(14);
+    font.setStyleStrategy(QFont::NoFontMerging);
+
+    const int size = 16;
+    auto render = [&](const QColor& color) {
+        QPixmap pixmap(size * dpr, size * dpr);
+        pixmap.setDevicePixelRatio(dpr);
+        pixmap.fill(Qt::transparent);
+        QPainter p(&pixmap);
+        p.setFont(font);
+        p.setPen(color);
+        p.drawText(QRect(0, 0, size, size), Qt::AlignCenter, QString(QChar(glyph)));
+        if (badge) {
+            // a dot cut out of the glyph's corner
+            const QPointF center(size - 3, 3);
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(Qt::NoPen);
+            p.setCompositionMode(QPainter::CompositionMode_Clear);
+            p.setBrush(Qt::black);
+            p.drawEllipse(center, 4.5, 4.5);
+            p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+            p.setBrush(palette.color(QPalette::Highlight));
+            p.drawEllipse(center, 3, 3);
+        }
+        return pixmap;
+    };
+    // dimmed like the segmented button text until checked
+    const QColor window = palette.color(QPalette::Window);
+    const QColor text = palette.color(QPalette::WindowText);
+    QIcon icon;
+    icon.addPixmap(render(blendedColor(window, text, 120)), QIcon::Normal, QIcon::Off);
+    icon.addPixmap(render(text), QIcon::Normal, QIcon::On);
+    return icon;
 }
 
 QIcon Style::makePlayIcon(const QPalette& palette, qreal dpr)

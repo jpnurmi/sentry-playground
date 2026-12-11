@@ -4,7 +4,9 @@
 
 #include <sentry.h>
 
+#include <algorithm>
 #include <functional>
+#include <iterator>
 
 #include <QtCore/qfileinfo.h>
 #include <QtCore/qjsondocument.h>
@@ -23,6 +25,62 @@
 #include <QtWidgets/qpushbutton.h>
 #include <QtWidgets/qstackedwidget.h>
 #include <QtWidgets/qtreewidget.h>
+
+struct Section {
+    const char* name;
+    char16_t glyph;
+};
+
+// in the order of the section stack pages, with Font Awesome glyphs
+static constexpr Section kSections[] = {
+    { "Tags", 0xf02c }, // tags
+    { "Contexts", 0x23 }, // hashtag
+    { "Attachments", 0xf0c6 }, // paperclip
+    { "User", 0xf007 }, // user
+    { "Session", 0xf21e }, // heart-pulse
+};
+
+enum SendKind { MessageKind, ExceptionKind, BreadcrumbKind, LogKind, MetricKind };
+
+// in the order of SendKind
+static constexpr Section kKinds[] = {
+    { "Message", 0xf27a }, // message
+    { "Exception", 0xf188 }, // bug
+    { "Breadcrumb", 0xf4d7 }, // route
+    { "Log", 0xf036 }, // align-left
+    { "Metric", 0xf201 }, // chart-line
+};
+
+// a segmented bar of icon buttons with ids in the order of the sections
+template <size_t N>
+static QButtonGroup* createIconBar(QWidget* parent, QLayout* layout, const Section (&sections)[N])
+{
+    auto* group = new QButtonGroup(parent);
+    group->setExclusive(true);
+    for (int i = 0; i < int(N); ++i) {
+        auto* button = new QPushButton(parent);
+        button->setCheckable(true);
+        button->setToolTip(sections[i].name);
+        button->setIconSize(QSize(16, 16));
+        layout->addWidget(button);
+        group->addButton(button, i);
+    }
+    group->button(0)->setChecked(true);
+    return group;
+}
+
+static void styleIconBar(QButtonGroup* group, const QPalette& palette)
+{
+    const QList<QAbstractButton*> buttons = group->buttons();
+    for (int i = 0; i < buttons.size(); ++i) {
+        QString extra = i == 0
+            ? QStringLiteral("border-top-left-radius: 4px; border-bottom-left-radius: 4px;")
+            : QStringLiteral("border-left: none;");
+        if (i == buttons.size() - 1)
+            extra += QStringLiteral(" border-top-right-radius: 4px; border-bottom-right-radius: 4px;");
+        buttons[i]->setStyleSheet(Style::segmentedButtonStyle(palette, extra));
+    }
+}
 
 static void setupTree(QTreeWidget* tree, int narrowColumn, QHeaderView::ResizeMode narrowMode,
     int narrowWidth = -1)
@@ -106,34 +164,13 @@ RuntimePane::RuntimePane(QWidget* parent)
     ui.breadcrumbTypeBox->setFixedWidth(typeBoxWidth);
     ui.exceptionTypeBox->setFixedWidth(typeBoxWidth);
 
-    auto* messageGroup = new QButtonGroup(this);
-    messageGroup->setExclusive(true);
-    messageGroup->addButton(ui.messageButton);
-    messageGroup->addButton(ui.exceptionButton);
-    messageGroup->addButton(ui.breadcrumbButton);
-
-    ui.breadcrumbTypeBox->hide();
-    ui.exceptionTypeBox->hide();
-    connect(ui.messageButton, &QAbstractButton::clicked, this, [this]() {
-        ui.breadcrumbTypeBox->hide();
-        ui.exceptionTypeBox->hide();
-    });
-    connect(ui.breadcrumbButton, &QAbstractButton::clicked, this, [this]() {
-        ui.breadcrumbTypeBox->show();
-        ui.exceptionTypeBox->hide();
-    });
-    connect(ui.exceptionButton, &QAbstractButton::clicked, this, [this]() {
-        ui.breadcrumbTypeBox->hide();
-        ui.exceptionTypeBox->show();
-    });
-
     m_messageAction = ui.messageText->addAction(
         Style::makeArrowIcon(palette(), devicePixelRatioF()), QLineEdit::TrailingPosition);
     auto triggerSend = [this, playground]() {
         const int level = ui.messageLevelBox->currentData().toInt();
-        if (ui.messageButton->isChecked()) {
+        if (m_kindGroup->checkedId() == MessageKind) {
             playground->captureMessage(level, ui.messageText->text());
-        } else if (ui.breadcrumbButton->isChecked()) {
+        } else if (m_kindGroup->checkedId() == BreadcrumbKind) {
             playground->addBreadcrumb(ui.breadcrumbTypeBox->currentText(), level, ui.messageText->text());
         } else {
             playground->captureException(
@@ -146,20 +183,17 @@ RuntimePane::RuntimePane(QWidget* parent)
         [this](const QString&) { updateMessageAction(); });
     updateMessageAction();
 
-    auto* categoryGroup = new QButtonGroup(this);
-    categoryGroup->setExclusive(true);
-    categoryGroup->addButton(ui.tagsButton);
-    categoryGroup->addButton(ui.contextsButton);
-    categoryGroup->addButton(ui.attachmentsButton);
-
-    ui.tagsButton->setChecked(true);
-    ui.categoryStack->setCurrentIndex(0);
-    connect(ui.tagsButton, &QAbstractButton::clicked, this,
-        [this]() { ui.categoryStack->setCurrentIndex(0); });
-    connect(ui.contextsButton, &QAbstractButton::clicked, this,
-        [this]() { ui.categoryStack->setCurrentIndex(1); });
-    connect(ui.attachmentsButton, &QAbstractButton::clicked, this,
-        [this]() { ui.categoryStack->setCurrentIndex(2); });
+    m_sectionGroup = createIconBar(this, ui.sectionBarLayout, kSections);
+    ui.sectionStack->setCurrentIndex(0);
+    connect(m_sectionGroup, &QButtonGroup::idToggled, this, [this](int id, bool checked) {
+        if (checked)
+            ui.sectionStack->setCurrentIndex(id);
+    });
+    connect(playground, &Playground::tagsChanged, this, &RuntimePane::updateSectionIcons);
+    connect(playground, &Playground::contextsChanged, this, &RuntimePane::updateSectionIcons);
+    connect(playground, &Playground::attachmentsChanged, this, &RuntimePane::updateSectionIcons);
+    connect(playground, &Playground::userChanged, this, &RuntimePane::updateSectionIcons);
+    connect(playground, &Playground::sessionChanged, this, &RuntimePane::updateSectionIcons);
 
     setupTree(ui.tagsTable, 0, QHeaderView::Interactive, 100);
     setupTree(ui.contextsTable, 0, QHeaderView::Interactive, 100);
@@ -223,10 +257,10 @@ RuntimePane::RuntimePane(QWidget* parent)
     ui.addButton->setFixedSize(22, 22);
     ui.addButton->setIconSize(QSize(12, 12));
     ui.addButton->setText("");
-    connect(ui.categoryStack, &QStackedWidget::currentChanged, this,
-        [this](int) { updateAddButton(); });
+    connect(ui.sectionStack, &QStackedWidget::currentChanged, this,
+        [this](int) { updateSectionHeader(); });
     connect(ui.addButton, &QAbstractButton::clicked, this, [this, playground]() {
-        switch (ui.categoryStack->currentIndex()) {
+        switch (ui.sectionStack->currentIndex()) {
         case 0:
             addEmptyRow(ui.tagsTable);
             break;
@@ -245,7 +279,7 @@ RuntimePane::RuntimePane(QWidget* parent)
         }
         }
     });
-    updateAddButton();
+    updateSectionHeader();
 
     struct UserField {
         QLineEdit* edit;
@@ -364,6 +398,8 @@ RuntimePane::RuntimePane(QWidget* parent)
              SENTRY_UNIT_KIBIBYTE, SENTRY_UNIT_MEBIBYTE, SENTRY_UNIT_RATIO, SENTRY_UNIT_PERCENT })
         ui.metricUnitBox->addItem(unit);
     ui.metricUnitBox->lineEdit()->setPlaceholderText("Unit (optional)");
+    // as tall as the log fields so the attributes box stays put when switching
+    ui.metricValueBox->setFixedHeight(ui.metricNameEdit->sizeHint().height());
     auto updateMetricType = [this]() {
         const bool count = ui.metricTypeBox->currentData().toInt() == SENTRY_METRIC_COUNT;
         ui.metricValueBox->setDecimals(count ? 0 : 6);
@@ -391,45 +427,34 @@ RuntimePane::RuntimePane(QWidget* parent)
     connect(playground, &Playground::initializedChanged, this, &RuntimePane::updateMetricAction);
     updateMetricAction();
 
-    auto* telemetryGroup = new QButtonGroup(this);
-    telemetryGroup->setExclusive(true);
-    telemetryGroup->addButton(ui.logsButton);
-    telemetryGroup->addButton(ui.metricsButton);
-    auto updateTelemetry = [this]() {
-        const bool logs = ui.logsButton->isChecked();
-        ui.telemetryStack->setCurrentIndex(logs ? 0 : 1);
-        ui.logLevelBox->setVisible(logs);
-        ui.logAttributesEdit->setVisible(logs);
-        ui.metricTypeBox->setVisible(!logs);
-        ui.metricAttributesEdit->setVisible(!logs);
+    // one row sends whichever kind is picked
+    m_kindGroup = createIconBar(this, ui.sendBarLayout, kKinds);
+    auto updateKind = [this]() {
+        const int kind = m_kindGroup->checkedId();
+        ui.sendTitle->setText(QString(kKinds[kind].name).toUpper());
+        ui.sendStack->setCurrentWidget(kind == LogKind ? ui.logFields
+            : kind == MetricKind ? ui.metricFields : ui.eventFields);
+        ui.exceptionTypeBox->setVisible(kind == ExceptionKind);
+        ui.breadcrumbTypeBox->setVisible(kind == BreadcrumbKind);
     };
-    connect(ui.logsButton, &QAbstractButton::toggled, this, updateTelemetry);
-    updateTelemetry();
+    connect(m_kindGroup, &QButtonGroup::idToggled, this, [updateKind](int, bool checked) {
+        if (checked)
+            updateKind();
+    });
+    updateKind();
 
     refreshPaletteStyles();
 }
 
 void RuntimePane::refreshPaletteStyles()
 {
-    ui.messageButton->setStyleSheet(Style::segmentedButtonStyle(
-        palette(), QStringLiteral("border-top-left-radius: 4px; border-bottom-left-radius: 4px;")));
-    ui.exceptionButton->setStyleSheet(Style::segmentedButtonStyle(
-        palette(), QStringLiteral("border-left: none;")));
-    ui.breadcrumbButton->setStyleSheet(Style::segmentedButtonStyle(
-        palette(), QStringLiteral("border-left: none; border-top-right-radius: 4px; border-bottom-right-radius: 4px;")));
-
-    ui.logsButton->setStyleSheet(Style::segmentedButtonStyle(
-        palette(), QStringLiteral("border-top-left-radius: 4px; border-bottom-left-radius: 4px;")));
-    ui.metricsButton->setStyleSheet(Style::segmentedButtonStyle(
-        palette(), QStringLiteral("border-left: none; border-top-right-radius: 4px; border-bottom-right-radius: 4px;")));
-
-    ui.tagsButton->setStyleSheet(Style::segmentedButtonStyle(
-        palette(), QStringLiteral("border-top-left-radius: 4px; border-bottom-left-radius: 4px;")));
-    ui.contextsButton->setStyleSheet(Style::segmentedButtonStyle(
-        palette(), QStringLiteral("border-left: none;")));
-    ui.attachmentsButton->setStyleSheet(Style::segmentedButtonStyle(
-        palette(), QStringLiteral("border-left: none; border-top-right-radius: 4px; border-bottom-right-radius: 4px;")));
-    updateSegmentedButtonWidths();
+    styleIconBar(m_sectionGroup, palette());
+    updateSectionIcons();
+    styleIconBar(m_kindGroup, palette());
+    for (int i = 0; i < int(std::size(kKinds)); ++i) {
+        m_kindGroup->button(i)->setIcon(
+            Style::makeGlyphIcon(kKinds[i].glyph, palette(), devicePixelRatioF(), false));
+    }
 
     ui.addButton->setStyleSheet(Style::circularButtonStyle(palette()));
     ui.addButton->setIcon(Style::makePlusIcon(palette(), devicePixelRatioF()));
@@ -440,32 +465,6 @@ void RuntimePane::refreshPaletteStyles()
     if (m_metricAction)
         m_metricAction->setIcon(Style::makeArrowIcon(palette(), devicePixelRatioF()));
     updateSessionButton();
-}
-
-void RuntimePane::updateSegmentedButtonWidths()
-{
-    const QList<QPushButton*> buttons = {
-        ui.messageButton,
-        ui.exceptionButton,
-        ui.breadcrumbButton,
-        ui.tagsButton,
-        ui.contextsButton,
-        ui.attachmentsButton,
-        ui.logsButton,
-        ui.metricsButton,
-    };
-
-    int segmentedWidth = 0;
-    for (auto* button : buttons) {
-        button->setMinimumWidth(0);
-        button->setMaximumWidth(QWIDGETSIZE_MAX);
-        button->ensurePolished();
-        button->updateGeometry();
-        segmentedWidth = qMax(segmentedWidth, button->sizeHint().width());
-    }
-
-    for (auto* button : buttons)
-        button->setFixedWidth(segmentedWidth);
 }
 
 void RuntimePane::refreshAttachments()
@@ -484,10 +483,33 @@ void RuntimePane::refreshAttachments()
     }
 }
 
-void RuntimePane::updateAddButton()
+void RuntimePane::updateSectionHeader()
 {
-    const bool isAttachments = ui.categoryStack->currentIndex() == 2;
-    ui.addButton->setToolTip(isAttachments ? "Add attachment…" : "Add row");
+    QWidget* page = ui.sectionStack->currentWidget();
+    ui.sectionTitle->setText(QString(kSections[ui.sectionStack->currentIndex()].name).toUpper());
+    // the tables add rows or files and the session starts and stops
+    ui.addButton->setVisible(qobject_cast<QTreeWidget*>(page));
+    ui.addButton->setToolTip(page == ui.attachmentTable ? "Add attachment…" : "Add row");
+    ui.sessionButton->setVisible(page == ui.sessionPage);
+}
+
+void RuntimePane::updateSectionIcons()
+{
+    auto* playground = Playground::instance();
+    const QVariantMap user = playground->user();
+    // badge the sections that have something set
+    const bool badges[] = {
+        !playground->tags().isEmpty(),
+        !playground->contexts().isEmpty(),
+        !playground->attachments().isEmpty(),
+        std::any_of(user.cbegin(), user.cend(), [](const QVariant& value) { return !value.toString().isEmpty(); }),
+        playground->session(),
+    };
+    static_assert(std::size(badges) == std::size(kSections));
+    for (int i = 0; i < int(std::size(kSections)); ++i) {
+        m_sectionGroup->button(i)->setIcon(
+            Style::makeGlyphIcon(kSections[i].glyph, palette(), devicePixelRatioF(), badges[i]));
+    }
 }
 
 void RuntimePane::updateMessageAction()

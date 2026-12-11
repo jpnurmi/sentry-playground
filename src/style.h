@@ -25,6 +25,7 @@ public:
     static QIcon makeChevronIcon(const QPalette& palette, qreal dpr, bool expanded);
     static QIcon makeClearIcon(const QPalette& palette, qreal dpr);
     static QIcon makeEllipsisIcon(const QPalette& palette, qreal dpr);
+    static QIcon makeGlyphIcon(char16_t glyph, const QPalette& palette, qreal dpr, bool badge);
     static QIcon makePlayIcon(const QPalette& palette, qreal dpr);
     static QIcon makePlusIcon(const QPalette& palette, qreal dpr);
     static QIcon makeRestartIcon(const QPalette& palette, qreal dpr);

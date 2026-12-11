@@ -6,6 +6,7 @@
 #include "ui_runtimepane.h"
 
 class QAction;
+class QButtonGroup;
 class QTreeWidget;
 
 class RuntimePane : public QWidget
@@ -19,8 +20,8 @@ public:
 
 private:
     void refreshAttachments();
-    void updateSegmentedButtonWidths();
-    void updateAddButton();
+    void updateSectionHeader();
+    void updateSectionIcons();
     void updateMessageAction();
     void updateSessionButton();
     void updateLogAction();
@@ -29,6 +30,8 @@ private:
     QAction* m_messageAction = nullptr;
     QAction* m_logAction = nullptr;
     QAction* m_metricAction = nullptr;
+    QButtonGroup* m_sectionGroup = nullptr;
+    QButtonGroup* m_kindGroup = nullptr;
 
     Ui::RuntimePane ui;
 };
