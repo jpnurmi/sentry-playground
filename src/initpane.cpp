@@ -14,6 +14,7 @@
 #include <QtCore/qstandardpaths.h>
 #include <QtGui/qaction.h>
 #include <QtGui/qevent.h>
+#include <QtGui/qpainter.h>
 #include <QtWidgets/qabstractbutton.h>
 #include <QtWidgets/qboxlayout.h>
 #include <QtWidgets/qcheckbox.h>
@@ -111,6 +112,42 @@ static void rememberHistory(QComboBox* box, const QString& key, const QString& c
     box->addItems(history);
     box->setEditText(current);
 }
+
+namespace {
+
+class Popover : public QWidget
+{
+public:
+    static constexpr int kShadow = 12;
+    static constexpr qreal kRadius = 8;
+
+    explicit Popover(QWidget* parent)
+        : QWidget(parent, Qt::Popup | Qt::FramelessWindowHint)
+    {
+        setAttribute(Qt::WA_TranslucentBackground);
+        setAttribute(Qt::WA_NoMouseReplay);
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        const QColor window = palette().color(QPalette::Window);
+        const QColor text = palette().color(QPalette::WindowText);
+        const QRectF card = QRectF(rect()).adjusted(kShadow, kShadow, -kShadow, -kShadow);
+
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0, 0, 0, 6));
+        for (int i = 1; i <= kShadow - 2; ++i)
+            p.drawRoundedRect(card.adjusted(-i, -i + 2, i, i + 2), kRadius + i, kRadius + i);
+        p.setPen(QPen(Style::blendedColor(window, text, 70), 1));
+        p.setBrush(Style::blendedColor(window, Qt::white, 24));
+        p.drawRoundedRect(card.adjusted(0.5, 0.5, -0.5, -0.5), kRadius, kRadius);
+    }
+};
+
+} // namespace
 
 InitPane::InitPane(QWidget* parent)
     : QWidget(parent)
@@ -337,6 +374,85 @@ void InitPane::setupControls()
     setupDisclosureButton(ui.appHangEditButton, "init/appHangExpanded");
     setupDisclosureButton(ui.crashHandlingEditButton, "init/crashHandlingExpanded");
     setupDisclosureButton(ui.nativeEditButton, "init/nativeExpanded");
+
+    auto setupAdvancedButton = [this](
+                                   QToolButton* editButton, QFormLayout* form, std::initializer_list<QWidget*> fields) {
+        auto* popover = new Popover(this);
+        auto* popoverForm = new QFormLayout(popover);
+        const int padding = Popover::kShadow + 12;
+        popoverForm->setContentsMargins(padding, padding, padding, padding);
+        popoverForm->setHorizontalSpacing(form->horizontalSpacing());
+        popoverForm->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+        for (QWidget* field : fields) {
+            QWidget* label = form->labelForField(field);
+            if (label) {
+                label->setMinimumWidth(0);
+                label->setMaximumWidth(QWIDGETSIZE_MAX);
+                label->setStyleSheet(QStringLiteral("font-size: 10px;"));
+            }
+            QFormLayout::TakeRowResult row = form->takeRow(field);
+            delete row.labelItem;
+            delete row.fieldItem;
+            field->setMinimumWidth(field->fontMetrics().averageCharWidth() * 32);
+            popoverForm->addRow(label, field);
+        }
+        auto* closeAction = new QAction(popover);
+        closeAction->setShortcut(QKeySequence::Cancel);
+        connect(closeAction, &QAction::triggered, popover, &QWidget::close);
+        popover->addAction(closeAction);
+
+        auto* button = new QToolButton(editButton->parentWidget());
+        button->setObjectName("advancedButton");
+        button->setFixedSize(22, 22);
+        button->setIconSize(QSize(16, 16));
+        button->setToolTip("Advanced options");
+        button->setVisible(editButton->isChecked());
+        connect(editButton, &QAbstractButton::toggled, button, &QWidget::setVisible);
+        auto* layout = qobject_cast<QBoxLayout*>(editButton->parentWidget()->layout());
+        layout->insertWidget(layout->indexOf(editButton), button);
+        connect(button, &QAbstractButton::clicked, popover, [button, popover]() {
+            popover->adjustSize();
+            const QPoint anchor = button->mapToGlobal(QPoint(button->width(), button->height() + 4));
+            popover->move(anchor - QPoint(popover->width() - Popover::kShadow, Popover::kShadow));
+            popover->show();
+        });
+    };
+    setupAdvancedButton(ui.loggingEditButton, ui.loggingDetailsFormLayout, {
+        ui.loggerEnabledWhenCrashedBox,
+    });
+    setupAdvancedButton(ui.databaseEditButton, ui.databaseDetailsFormLayout, {
+        ui.cacheMaxItemsBox,
+        ui.cacheMaxSizeBox,
+        ui.cacheMaxAgeBox,
+    });
+    setupAdvancedButton(ui.transportEditButton, ui.transportDetailsFormLayout, {
+        ui.transferTimeoutBox,
+        ui.proxyEdit,
+        ui.caCertsEdit,
+    });
+    setupAdvancedButton(ui.crashHandlingEditButton, ui.crashHandlingDetailsFormLayout, {
+        ui.crashMemoryReserveBox,
+        ui.maxStackCaptureSizeBox,
+    });
+    setupAdvancedButton(ui.nativeEditButton, ui.nativeDetailsFormLayout, {
+        ui.threadStackwalkModeBox,
+        ui.crashUploadModeBox,
+    });
+    setupAdvancedButton(ui.eventsEditButton, ui.eventsDetailsFormLayout, {
+        ui.attachStacktraceBox,
+        ui.symbolizeStacktracesBox,
+    });
+    setupAdvancedButton(ui.tracingEditButton, ui.tracingDetailsFormLayout, {
+        ui.orgIdEdit,
+        ui.propagateTraceparentBox,
+        ui.strictTraceContinuationBox,
+    });
+    setupAdvancedButton(ui.releaseEditButton, ui.releaseDetailsFormLayout, {
+        ui.distEdit,
+    });
+    setupAdvancedButton(ui.appHangEditButton, ui.appHangDetailsFormLayout, {
+        ui.appHangThreadStackwalkModeBox,
+    });
 
     QAction* databaseBrowseAction = ui.databasePathEdit->addAction(
         Style::makeEllipsisIcon(palette(), devicePixelRatioF()), QLineEdit::TrailingPosition);
@@ -766,6 +882,10 @@ void InitPane::refreshPaletteStyles()
     };
     for (QWidget* divider : sectionDividers)
         divider->setStyleSheet(dividerStyle);
+    for (QToolButton* button : findChildren<QToolButton*>(QStringLiteral("advancedButton"))) {
+        button->setIcon(Style::makeEllipsisIcon(palette(), devicePixelRatioF()));
+        button->setStyleSheet(Style::circularButtonStyle(palette(), QStringLiteral("background: transparent;")));
+    }
     ui.scrollArea->setFrameShape(QFrame::NoFrame);
     ui.scrollArea->setFrameShadow(QFrame::Plain);
 

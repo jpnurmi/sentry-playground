@@ -1805,7 +1805,7 @@
                     <string notr="true">color: palette(placeholder-text); font-size: 10px;</string>
                    </property>
                    <property name="text">
-                    <string>Traces sample rate</string>
+                    <string>Sample rate</string>
                    </property>
                   </widget>
                  </item>
