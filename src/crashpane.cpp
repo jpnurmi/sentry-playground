@@ -1,5 +1,8 @@
 #include "crashpane.h"
 #include "crashplugininterface.h"
+#ifdef HAVE_CUDA
+#include "cudacrash.h"
+#endif
 #include "playground.h"
 #include "style.h"
 #include "tracing.h"
@@ -152,6 +155,81 @@ static void doHang()
     }
 }
 
+#ifdef HAVE_CUDA
+static void recordCudaFault(const CudaCrash::FaultResult& result)
+{
+    const QByteArray message = QStringLiteral("%1 failed with %2 (%3): %4")
+        .arg(QString::fromUtf8(result.operation),
+             QString::fromUtf8(result.errorName))
+        .arg(result.errorCode)
+        .arg(QString::fromUtf8(result.errorString))
+        .toUtf8();
+    qCritical().noquote() << "cuda:" << message;
+
+    if (Playground::instance()->isInitialized()) {
+        sentry_value_t crumb = sentry_value_new_breadcrumb("error", message.constData());
+        sentry_value_set_by_key(crumb, "category", sentry_value_new_string("cuda"));
+        sentry_value_set_by_key(crumb, "level", sentry_value_new_string("error"));
+        sentry_add_breadcrumb(crumb);
+
+        sentry_value_t cudaCtx = sentry_value_new_object();
+        sentry_value_set_by_key(cudaCtx, "operation", sentry_value_new_string(result.operation));
+        sentry_value_set_by_key(cudaCtx, "error_code", sentry_value_new_int32(result.errorCode));
+        sentry_value_set_by_key(cudaCtx, "error_name", sentry_value_new_string(result.errorName));
+        sentry_value_set_by_key(cudaCtx, "error_string", sentry_value_new_string(result.errorString));
+        sentry_set_context("cuda", cudaCtx);
+    }
+}
+
+static void triggerCudaIllegalMemoryAccess()
+{
+    TRACE_FUNCTION();
+    qDebug() << "cuda illegal memory access";
+
+    const CudaCrash::FaultResult result = CudaCrash::triggerIllegalMemoryAccess();
+    recordCudaFault(result);
+    std::abort();
+}
+
+static void triggerCudaDeviceTrap()
+{
+    TRACE_FUNCTION();
+    qDebug() << "cuda device trap";
+
+    const CudaCrash::FaultResult result = CudaCrash::triggerDeviceTrap();
+    recordCudaFault(result);
+    std::abort();
+}
+
+static void triggerCudaHostMemcpyFault()
+{
+    TRACE_FUNCTION();
+    qDebug() << "cuda host memcpy fault";
+
+    if (Playground::instance()->isInitialized()) {
+        sentry_value_t crumb = sentry_value_new_breadcrumb("error",
+            "Invoking cudaMemcpy(HostToDevice) with invalid host pointer");
+        sentry_value_set_by_key(crumb, "category", sentry_value_new_string("cuda"));
+        sentry_value_set_by_key(crumb, "level", sentry_value_new_string("error"));
+        sentry_add_breadcrumb(crumb);
+    }
+
+    const CudaCrash::FaultResult result = CudaCrash::triggerHostMemcpyFault();
+    recordCudaFault(result);
+    std::abort();
+}
+
+static void triggerCudaOutOfMemory()
+{
+    TRACE_FUNCTION();
+    qDebug() << "cuda out of memory";
+
+    const CudaCrash::FaultResult result = CudaCrash::triggerOutOfMemory();
+    recordCudaFault(result);
+    std::abort();
+}
+#endif
+
 CrashPane::CrashPane(QWidget* parent)
     : QWidget(parent)
 {
@@ -191,6 +269,53 @@ CrashPane::CrashPane(QWidget* parent)
     connect(ui.throwButton, &QAbstractButton::clicked, this, [this] { triggerCrash(&throwException); });
     connect(ui.pluginButton, &QAbstractButton::clicked, this, &CrashPane::triggerPluginCrash);
     connect(ui.appHangButton, &QAbstractButton::clicked, this, &CrashPane::triggerAppHang);
+
+#ifdef HAVE_CUDA
+    const CudaCrash::DeviceInfo cudaInfo = CudaCrash::queryDeviceInfo();
+    if (cudaInfo.available) {
+        auto* cudaMenu = new QMenu(this);
+        cudaMenu->setToolTipsVisible(true);
+
+        QAction* illegalAddrAction = cudaMenu->addAction("Illegal memory access");
+        illegalAddrAction->setToolTip("Dereference an invalid address in a CUDA kernel and abort");
+        connect(illegalAddrAction, &QAction::triggered, this, [this] {
+            triggerCrash(&triggerCudaIllegalMemoryAccess);
+        });
+
+        QAction* deviceTrapAction = cudaMenu->addAction("Device trap");
+        deviceTrapAction->setToolTip("Execute __trap() in a CUDA kernel and abort");
+        connect(deviceTrapAction, &QAction::triggered, this, [this] {
+            triggerCrash(&triggerCudaDeviceTrap);
+        });
+
+        QAction* hostMemcpyAction = cudaMenu->addAction("Host memcpy fault");
+        hostMemcpyAction->setToolTip("Pass an invalid host pointer to cudaMemcpy to crash inside the CUDA runtime");
+        connect(hostMemcpyAction, &QAction::triggered, this, [this] {
+            triggerCrash(&triggerCudaHostMemcpyFault);
+        });
+
+        QAction* oomAction = cudaMenu->addAction("Out of memory");
+        oomAction->setToolTip("Trigger cudaErrorMemoryAllocation via cudaMalloc and abort");
+        connect(oomAction, &QAction::triggered, this, [this] {
+            triggerCrash(&triggerCudaOutOfMemory);
+        });
+
+        ui.cudaButton->setMenu(cudaMenu);
+        const QString runtimeVer = QStringLiteral("%1.%2")
+            .arg(cudaInfo.runtimeVersion / 1000)
+            .arg((cudaInfo.runtimeVersion % 1000) / 10);
+        ui.cudaButton->setToolTip(QStringLiteral("%1 (CUDA %2, %3 MiB)")
+            .arg(QString::fromUtf8(cudaInfo.name), runtimeVer)
+            .arg(cudaInfo.totalMemoryMiB));
+    } else {
+        ui.cudaButton->setEnabled(false);
+        ui.cudaButton->setToolTip(QStringLiteral("CUDA unavailable: %1")
+            .arg(QString::fromUtf8(cudaInfo.error)));
+    }
+#else
+    ui.cudaButton->setEnabled(false);
+    ui.cudaButton->setToolTip(QStringLiteral("Built without CUDA support"));
+#endif
 
     m_debugFilesDialog = new DebugFilesDialog(this);
     ui.debugFilesButton->setFixedSize(22, 22);

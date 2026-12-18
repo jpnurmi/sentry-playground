@@ -171,3 +171,47 @@ if(MSVC)
 else()
     target_compile_options(sentry-playground PRIVATE -fno-omit-frame-pointer)
 endif()
+
+set(SENTRY_PLAYGROUND_CUDA "AUTO" CACHE STRING "Enable optional CUDA GPU crash tests (AUTO, ON, OFF)")
+set_property(CACHE SENTRY_PLAYGROUND_CUDA PROPERTY STRINGS AUTO ON OFF)
+string(TOUPPER "${SENTRY_PLAYGROUND_CUDA}" SENTRY_PLAYGROUND_CUDA_MODE)
+
+if(NOT SENTRY_PLAYGROUND_CUDA_MODE STREQUAL "OFF")
+    include(CheckLanguage)
+    check_language(CUDA)
+    if(CMAKE_CUDA_COMPILER)
+        find_package(CUDAToolkit QUIET)
+    endif()
+
+    if(CMAKE_CUDA_COMPILER AND CUDAToolkit_FOUND)
+        if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
+            if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.24)
+                set(CMAKE_CUDA_ARCHITECTURES native)
+            else()
+                set(CMAKE_CUDA_ARCHITECTURES 75)
+            endif()
+        endif()
+
+        enable_language(CUDA)
+
+        add_library(cudacrash STATIC
+            src/cudacrash.h
+            src/cudacrash.cu
+        )
+        set_target_properties(cudacrash PROPERTIES
+            CUDA_STANDARD 17
+            CUDA_STANDARD_REQUIRED ON
+            AUTOMOC OFF
+            AUTOUIC OFF
+            AUTORCC OFF
+        )
+        target_link_libraries(cudacrash PRIVATE CUDA::cudart)
+        target_link_libraries(sentry-playground PRIVATE cudacrash)
+        target_compile_definitions(sentry-playground PRIVATE HAVE_CUDA)
+        message(STATUS "CUDA support enabled: ${CMAKE_CUDA_COMPILER} (architectures: ${CMAKE_CUDA_ARCHITECTURES})")
+    elseif(SENTRY_PLAYGROUND_CUDA_MODE STREQUAL "ON")
+        message(FATAL_ERROR "SENTRY_PLAYGROUND_CUDA=ON but CUDA compiler or toolkit was not found")
+    else()
+        message(STATUS "CUDA not found; building without CUDA GPU crash support")
+    endif()
+endif()

@@ -1,6 +1,10 @@
 #include "playground.h"
 #include "tracing.h"
 
+#if 0 && defined(HAVE_CUDA)
+#include "cudacrash.h"
+#endif
+
 #include <QtCore/qdatetime.h>
 #include <QtCore/qdebug.h>
 #include <QtCore/qdir.h>
@@ -600,6 +604,35 @@ void Playground::reapplyScope()
 
     for (auto it = m_tags.constBegin(); it != m_tags.constEnd(); ++it)
         sentry_set_tag(it.key().toUtf8().constData(), it.value().toString().toUtf8().constData());
+#if 0 && defined(HAVE_CUDA)
+    if (!m_contexts.contains(QStringLiteral("gpu"))) {
+        static const CudaCrash::DeviceInfo cudaInfo = CudaCrash::queryDeviceInfo();
+        if (cudaInfo.available) {
+            auto formatCudaVersion = [](int version) -> QByteArray {
+                if (version <= 0)
+                    return {};
+                return QStringLiteral("%1.%2").arg(version / 1000).arg((version % 1000) / 10).toUtf8();
+            };
+            sentry_value_t gpu = sentry_value_new_object();
+            sentry_value_set_by_key(gpu, "name", sentry_value_new_string(cudaInfo.name));
+            sentry_value_set_by_key(gpu, "vendor_name", sentry_value_new_string("NVIDIA"));
+            sentry_value_set_by_key(gpu, "memory_size",
+                sentry_value_new_int64(static_cast<int64_t>(cudaInfo.totalMemoryMiB)));
+            sentry_value_set_by_key(gpu, "api_type", sentry_value_new_string("CUDA"));
+            const QByteArray runtimeVer = formatCudaVersion(cudaInfo.runtimeVersion);
+            if (!runtimeVer.isEmpty())
+                sentry_value_set_by_key(gpu, "version", sentry_value_new_string(runtimeVer.constData()));
+            const QByteArray driverVer = formatCudaVersion(cudaInfo.driverVersion);
+            if (!driverVer.isEmpty())
+                sentry_value_set_by_key(gpu, "driver_version", sentry_value_new_string(driverVer.constData()));
+            const QByteArray computeCap = QStringLiteral("%1.%2").arg(cudaInfo.major).arg(cudaInfo.minor).toUtf8();
+            sentry_value_set_by_key(gpu, "compute_capability", sentry_value_new_string(computeCap.constData()));
+            sentry_value_set_by_key(gpu, "multiprocessor_count",
+                sentry_value_new_int32(cudaInfo.multiProcessorCount));
+            sentry_set_context("gpu", gpu);
+        }
+    }
+#endif
     for (auto it = m_contexts.constBegin(); it != m_contexts.constEnd(); ++it) {
         sentry_value_t object = sentry_value_new_object();
         sentry_value_set_by_key(object, "value",

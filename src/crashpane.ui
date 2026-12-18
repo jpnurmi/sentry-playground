@@ -128,6 +128,13 @@
      </property>
     </widget>
    </item>
+   <item>
+    <widget class="QPushButton" name="cudaButton">
+     <property name="text">
+      <string>CUDA</string>
+     </property>
+    </widget>
+   </item>
   </layout>
  </widget>
  <resources/>
